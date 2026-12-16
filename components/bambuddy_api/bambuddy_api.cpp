@@ -4492,6 +4492,9 @@ void BambuddyAPIComponent::parse_ams_data(const std::string &json,
           AMSUnit unit;
           unit.is_vt  = true;
           unit.id     = parse_json_int(tobj, "id", 254 + vt_idx);
+          // Only 254/255 are real external spool holders. The P3C also lists
+          // virtual trays 249-253, which would show as empty "Ext" rows.
+          if (!is_ext_unit_id(unit.id)) { vt_idx++; continue; }
           unit.nozzle = -1;   // no fixed nozzle assignment for external trays
           unit.name   = "Ext " + std::to_string(vt_idx + 1);
           unit.temp   = 0.0f;

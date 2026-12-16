@@ -2796,6 +2796,10 @@ script:
                     if (u2 >= 0) flush_pending(-1, "", u2, nz2);
                   }
                 } else {
+                  // A unit with more than 4 trays (e.g. the P3C's 7-slot AMS 3P) continues
+                  // on extra rows of 4: chunk ch shows trays ch*4 .. ch*4+3.
+                  const int n_chunks = std::max(1, ((int) unit.trays.size() + 3) / 4);
+                  for (int ch = 0; ch < n_chunks; ch++) {
                   if (reg_used >= 8) return;
                   int k = reg_used++;
                   int sp = ds - page * PER_PAGE;
@@ -2813,6 +2817,7 @@ script:
                       lv_label_set_text(rnm[k], nb);
                       lv_obj_set_style_text_color(rnm[k], lv_color_hex(unit.drying ? 0xFF9E6E : 0x7B9EFF), LV_PART_MAIN); }
                     { char tb[24]; snprintf(tb, sizeof(tb), "%.0f\u00B0\n%d%%", unit.temp, unit.humidity);
+                      if (ch > 0) tb[0] = 0;  // continuation row: name only
                       lv_label_set_text(rth[k], tb);
                       // Icon, name and temp/humidity turn orange while the AMS is drying.
                       lv_obj_set_style_text_color(rth[k], lv_color_hex(unit.drying ? 0xFF9E6E : 0xCCCCDD), LV_PART_MAIN);
@@ -2827,13 +2832,26 @@ script:
                       // Show a spool when physically present OR assigned (so a
                       // direct assign to an empty slot is visible). Truly-empty
                       // slots (no assignment) open the assign-by-id dialog.
-                      bool pr = (j < (int)unit.trays.size()) &&
-                                (unit.trays[j].present || unit.trays[j].spool_id > 0);
+                      const int jg = ch * 4 + j;  // tray index within the unit
+                      if (jg >= (int)unit.trays.size()) {
+                        // Past this unit's last tray (last row of a 5-7 tray unit): hide the cell.
+                        lv_obj_set_hidden(rfill[k][j], true);
+                        lv_obj_set_hidden(rhub[k][j], true);
+                        lv_obj_set_hidden(remp[k][j], true);
+                        lv_obj_set_hidden(ract[k][j], true);
+                        lv_obj_set_hidden(rbar[k][j], true);
+                        lv_obj_set_height(rbarf[k][j], 0);
+                        lv_label_set_text(rtype[k][j], ""); lv_label_set_text(rid_r[k][j], "");
+                        lv_obj_set_clickable(rhit[k][j], false);
+                        continue;
+                      }
+                      bool pr = (jg < (int)unit.trays.size()) &&
+                                (unit.trays[jg].present || unit.trays[jg].spool_id > 0);
                       // Active (currently fed) spool: tray_now == ams_id*4 + slot
                       bool active = (s.tray_now != 255) && (s.tray_now != 254) &&
-                                    (s.tray_now == unit.id * 4 + j);
+                                    (s.tray_now == unit.id * 4 + jg);
                       if (pr) {
-                        const auto &tr = unit.trays[j];
+                        const auto &tr = unit.trays[jg];
                         unsigned long cv = tr.color_hex.empty() ? 0x555577
                                          : strtoul(tr.color_hex.c_str(), nullptr, 16);
                         lv_obj_set_style_img_recolor(rfill[k][j], lv_color_hex(cv), LV_PART_MAIN);
@@ -2868,7 +2886,7 @@ script:
                         // Empty slot: pack ams_id+slot with bit 30 set so the hit
                         // handler opens the assign-by-id dialog instead of the modal.
                         lv_obj_set_user_data(rhit[k][j],
-                          (void*)(intptr_t)(0x40000000u | ((unsigned)unit.id << 16) | (unsigned)(j & 0xFF)));
+                          (void*)(intptr_t)(0x40000000u | ((unsigned)unit.id << 16) | (unsigned)(jg & 0xFF)));
                         lv_obj_set_clickable(rhit[k][j], true);
                         lv_obj_set_scrollable(rhit[k][j], false);
                         lv_obj_set_hidden(rbar[k][j], true);
@@ -2884,6 +2902,7 @@ script:
                   } else {
                     lv_obj_set_hidden(row[k], true);
                   }
+                  }  // chunk loop
                 }
               };
 
