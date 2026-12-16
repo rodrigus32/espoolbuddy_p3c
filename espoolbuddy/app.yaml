@@ -2796,9 +2796,13 @@ script:
                     if (u2 >= 0) flush_pending(-1, "", u2, nz2);
                   }
                 } else {
-                  // A unit with more than 4 trays (e.g. the P3C's 7-slot AMS 3P) continues
-                  // on extra rows of 4: chunk ch shows trays ch*4 .. ch*4+3.
-                  const int n_chunks = std::max(1, ((int) unit.trays.size() + 3) / 4);
+                  // A unit with 5-8 trays (e.g. the P3C's 7-slot AMS 3P) takes two rows,
+                  // laid out like the AMS itself: slots 2-4-6 on top, 1-3-5-7 below.
+                  // With an odd count the top row sits half a column to the right,
+                  // between the slots below it. Larger units fall back to rows of 4.
+                  const int n_trays = (int) unit.trays.size();
+                  const bool two_row = n_trays > 4 && n_trays <= 8;
+                  const int n_chunks = std::max(1, (n_trays + 3) / 4);
                   for (int ch = 0; ch < n_chunks; ch++) {
                   if (reg_used >= 8) return;
                   int k = reg_used++;
@@ -2832,9 +2836,14 @@ script:
                       // Show a spool when physically present OR assigned (so a
                       // direct assign to an empty slot is visible). Truly-empty
                       // slots (no assignment) open the assign-by-id dialog.
-                      const int jg = ch * 4 + j;  // tray index within the unit
+                      // Tray index within the unit: odd ones on the top row, even below.
+                      const int jg = two_row ? j * 2 + (ch == 0 ? 1 : 0) : ch * 4 + j;
+                      // Rows are reused between units, so always set the offset.
+                      const bool stagger = two_row && ch == 0 && (n_trays % 2) && jg < n_trays;
+                      lv_obj_set_style_translate_x(lv_obj_get_parent(rslicon[k][j]),
+                                                   stagger ? (grid_col_w + COL_GAP) / 2 : 0, LV_PART_MAIN);
                       if (jg >= (int)unit.trays.size()) {
-                        // Past this unit's last tray (last row of a 5-7 tray unit): hide the cell.
+                        // No tray for this cell (a 5-7 tray unit): hide it.
                         lv_obj_set_hidden(rfill[k][j], true);
                         lv_obj_set_hidden(rhub[k][j], true);
                         lv_obj_set_hidden(remp[k][j], true);
