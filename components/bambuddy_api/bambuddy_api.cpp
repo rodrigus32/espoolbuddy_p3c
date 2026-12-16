@@ -789,7 +789,7 @@ void BambuddyAPIComponent::http_task_loop() {
                now - last_ams_fast_poll_ms_ >= 5000) {
       // While an auto-assign is pending, poll AMS every 5 s (instead of waiting
       // the full 30 s interval) so slot-load detection fires quickly within the
-      // 60 s TTL window (~12 opportunities vs 2 at 30 s), and a spool pulled
+      // 120 s TTL window (~12 opportunities vs 2 at 30 s), and a spool pulled
       // after the one held replaces it promptly.
       last_ams_fast_poll_ms_ = now;
       api_get_ams();

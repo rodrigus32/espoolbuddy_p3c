@@ -1784,7 +1784,7 @@ class BambuddyAPIComponent : public Component {
   bool last_reported_stable_{false};
   bool last_reported_valid_{false};
   static constexpr float REPORT_THRESHOLD = 2.0f;
-  static constexpr uint32_t ASSIGN_TTL_MS = 60000;  // ms a pending scan stays valid
+  static constexpr uint32_t ASSIGN_TTL_MS = 120000;  // ms a pending scan stays valid
 
   // Tare / calibration state
   float tare_offset_{0.0f};
