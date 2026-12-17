@@ -165,6 +165,11 @@ font:
     size: 40
     bpp: 4          # anti-aliased
     glyphs: " 0123456789.,-+gk°"
+  - file: "gfonts://Roboto"
+    id: roboto_64
+    size: 64
+    bpp: 4          # anti-aliased; digits only, for the big spool number on the scan screen
+    glyphs: "#0123456789"
 
   # Material Design Icons
   - file: "https://github.com/Templarian/MaterialDesign-Webfont/raw/master/fonts/materialdesignicons-webfont.ttf"
