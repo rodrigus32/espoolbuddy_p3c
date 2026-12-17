@@ -3008,19 +3008,28 @@ void BambuddyAPIComponent::api_get_ams() {
     sel_printer = display_state_.selected_printer_id;
     unlock_state();
 
-    if (pending_id > 0 && millis() < expiry && local_assign_matching()) {
+    // A unit with more than 4 trays (the P3C's AMS 3P) reports every slot as
+    // present, so Bambuddy's pending load never sees a load there. For those
+    // units the console watches each slot's in_hotend flag instead, and
+    // assigns here even while Bambuddy does the matching for the other units.
+    bool has_rack_unit = false;
+    for (const auto &u : units) if (!u.is_vt && u.trays.size() > 4) has_rack_unit = true;
+    if (pending_id > 0 && millis() < expiry && (local_assign_matching() || has_rack_unit)) {
       bool assigned = false;
       for (const auto &unit : units) {
         if (unit.is_vt || assigned) continue;  // skip external bypass trays
+        const bool rack = unit.trays.size() > 4;
+        if (!rack && !local_assign_matching()) continue;  // Bambuddy matches these
         for (const auto &tray : unit.trays) {
           // Only react to slots that are loaded but have no existing assignment.
-          if (!tray.present || tray.spool_id != 0 || assigned) continue;
+          if (rack ? (!tray.in_hotend || tray.spool_id != 0 || assigned)
+                   : (!tray.present || tray.spool_id != 0 || assigned)) continue;
           bool was_present = false;
           for (const auto &punit : prev_ams_units_) {
             if (punit.id != unit.id) continue;
             for (const auto &ptray : punit.trays) {
               if (ptray.slot == tray.slot) {
-                was_present = ptray.present;
+                was_present = rack ? ptray.in_hotend : ptray.present;
                 break;
               }
             }
@@ -3139,6 +3148,7 @@ void BambuddyAPIComponent::api_get_ams() {
       }
       for (size_t j = 0; j < a.trays.size() && !ams_changed; j++) {
         if (a.trays[j].present       != b.trays[j].present ||
+            a.trays[j].in_hotend     != b.trays[j].in_hotend ||
             a.trays[j].material_type != b.trays[j].material_type ||
             a.trays[j].color_hex     != b.trays[j].color_hex) {
           ams_changed = true;
@@ -4456,6 +4466,7 @@ void BambuddyAPIComponent::parse_ams_data(const std::string &json,
           bool data_present  = !tray.material_type.empty() &&
                                !color8.empty() && color8 != "00000000";
           tray.present = state_present || data_present;
+          tray.in_hotend = parse_json_bool(tobj, "in_hotend", false);
           unit.trays.push_back(tray);
         }
       }

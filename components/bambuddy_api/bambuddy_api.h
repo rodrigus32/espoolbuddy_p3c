@@ -308,6 +308,7 @@ struct FilamentInfo {
 struct AMSTray {
   int slot{0};
   bool present{false};
+  bool in_hotend{false};      // the slot's filament is in its hotend (P3C AMS 3P: the load signal)
   std::string material_type;  // e.g. "PLA", "PETG"
   std::string color_hex;      // 6-char hex RGB e.g. "FF0000"
   int nozzle_temp_min{0};
