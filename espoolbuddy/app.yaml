@@ -2857,8 +2857,13 @@ script:
                       // The P3C's AMS 3P reports every slot as present, empty ones
                       // included. A slot with no filament type and no assigned
                       // spool is drawn as empty instead of an unknown spool.
+                      // The printer also keeps a slot's colour and type after
+                      // its spool is taken out, so on that unit an unassigned
+                      // slot only counts as holding a spool while the printer
+                      // has its filament in the hotend (in_hotend).
                       bool pr = (jg < (int)unit.trays.size()) &&
-                                ((unit.trays[jg].present && !unit.trays[jg].material_type.empty()) ||
+                                ((unit.trays[jg].present && !unit.trays[jg].material_type.empty() &&
+                                  (n_trays <= 4 || unit.trays[jg].in_hotend)) ||
                                  unit.trays[jg].spool_id > 0);
                       // Active (currently fed) spool: tray_now == ams_id*4 + slot
                       bool active = (s.tray_now != 255) && (s.tray_now != 254) &&
