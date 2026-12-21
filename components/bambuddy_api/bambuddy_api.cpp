@@ -3016,13 +3016,30 @@ void BambuddyAPIComponent::api_get_ams() {
     for (const auto &u : units) if (!u.is_vt && u.trays.size() > 4) has_rack_unit = true;
     if (pending_id > 0 && millis() < expiry && (local_assign_matching() || has_rack_unit)) {
       bool assigned = false;
+      // The freshly parsed `units` carry no assignments (the printer status has
+      // no spool ids); the copy kept for the display does, stamped from the
+      // cached assignments just above. Take it under the lock, use it outside.
+      std::vector<AMSUnit> stamped;
+      lock_state();
+      stamped = display_state_.ams_units;
+      unlock_state();
+      auto held_spool = [&stamped](int unit_id, int slot) -> int {
+        for (const auto &su : stamped) {
+          if (su.id != unit_id) continue;
+          for (const auto &st : su.trays) if (st.slot == slot) return st.spool_id;
+        }
+        return 0;
+      };
       for (const auto &unit : units) {
         if (unit.is_vt || assigned) continue;  // skip external bypass trays
         const bool rack = unit.trays.size() > 4;
         if (!rack && !local_assign_matching()) continue;  // Bambuddy matches these
         for (const auto &tray : unit.trays) {
           // Only react to slots that are loaded but have no existing assignment.
-          if (rack ? (!tray.in_hotend || tray.spool_id != 0 || assigned)
+          // On an AMS 3P (rack) a slot that already holds another spool is
+          // reassigned too: loading a scanned spool there replaces the old one.
+          // A slot that already holds the scanned spool is left alone.
+          if (rack ? (!tray.in_hotend || held_spool(unit.id, tray.slot) == pending_id || assigned)
                    : (!tray.present || tray.spool_id != 0 || assigned)) continue;
           bool was_present = false;
           for (const auto &punit : prev_ams_units_) {
@@ -3040,6 +3057,25 @@ void BambuddyAPIComponent::api_get_ams() {
                      unit.id, tray.slot, pending_id);
             assigned = api_assign_spool(pending_id, sel_printer, unit.id, tray.slot);
             if (assigned) {
+              // A spool is in one place only: drop its assignment from any
+              // other slot it was in before (any unit of this printer). Called
+              // outside the state lock: clear_slot_assignment takes it itself.
+              // Not with Spoolman: its unassign is keyed by spool id, so it
+              // would remove the assignment just made. A failed DELETE only
+              // logs a warning (api_clear_assignment); the next assignments
+              // refresh shows where Bambuddy really holds the spool.
+              if (!spoolman_inventory_) {
+                for (const auto &ou : stamped) {
+                  if (ou.is_vt) continue;
+                  for (const auto &ot : ou.trays) {
+                    if (ot.spool_id != pending_id) continue;
+                    if (ou.id == unit.id && ot.slot == tray.slot) continue;
+                    ESP_LOGI(TAG, "Spool %d moved: clearing old assignment AMS%d-T%d",
+                             pending_id, ou.id, ot.slot);
+                    clear_slot_assignment(ou.id, ot.slot);
+                  }
+                }
+              }
               lock_state();
               pending_assign_spool_id_ = 0;
               display_state_.spool_assign_expiry_ms = 0;
