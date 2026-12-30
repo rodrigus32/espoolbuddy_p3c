@@ -685,7 +685,9 @@ class BambuddyAPIComponent : public Component {
   // Called by the AMS slot detail modal to remove an inventory assignment for
   // a given slot.  Immediately zeroes the local spool_id for visual feedback
   // and enqueues an HTTP DELETE to the backend.
-  void clear_slot_assignment(int ams_id, int tray_slot);
+  // With reset_slot (the user's Clear Assignment), an AMS 3P slot is also reset
+  // to blank when its filament is out of the tool; otherwise only unassigned.
+  void clear_slot_assignment(int ams_id, int tray_slot, bool reset_slot = false);
 
   // Directly assign an inventory spool to an (empty) AMS slot — used by the
   // assign-by-id dialog, no tag scan required. Enqueues an HTTP POST; on success
@@ -1351,6 +1353,9 @@ class BambuddyAPIComponent : public Component {
   // unassign endpoint is keyed by spool id, not by printer/ams/tray.
   bool api_clear_assignment(const std::string &printer_id, int ams_id, int tray_slot,
                              int spool_id);
+  // POST /api/v1/printers/{id}/ams/{ams}/tray/{tray}/reset: blanks the slot's
+  // filament data on the printer (Bambuddy answers 200 even if it is refused).
+  bool api_reset_slot(const std::string &printer_id, int ams_id, int tray_slot);
   // GET /api/v1/spoolman/status: Bambuddy uses Spoolman when "enabled" is true and
   // a "url" is set (the same rule its own tag-scan and weight routes use). Not
   // "connected" — that only says whether Spoolman answers right now. Returns

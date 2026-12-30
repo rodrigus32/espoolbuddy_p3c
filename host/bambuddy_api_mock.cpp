@@ -277,7 +277,8 @@ void BambuddyAPIComponent::set_selected_printer(int idx) {
   ESP_LOGI(TAG, "Mock: selected printer %s", ds.printers[idx].name.c_str());
 }
 
-void BambuddyAPIComponent::clear_slot_assignment(int ams_id, int tray_slot) {
+void BambuddyAPIComponent::clear_slot_assignment(int ams_id, int tray_slot, bool reset_slot) {
+  (void) reset_slot;
   for (auto &u : display_state_.ams_units) {
     if (u.id != ams_id) continue;
     for (auto &t : u.trays) {

@@ -1645,7 +1645,7 @@ lvgl:
                               scrollbar_mode: "OFF"
                               on_click:
                                 then:
-                                  - script.execute: {id: confirm_open, action: 2, message: "Clear this slot's spool assignment?", ok_label: "Clear"}
+                                  - script.execute: {id: confirm_open, action: 2, message: "Clear this slot's assignment? On an AMS 3P, unload first: the slot is reset too.", ok_label: "Clear"}
                               widgets:
                                 - label: {text: "Clear Assignment", text_font: roboto_16, text_color: 0xFF8888, align: CENTER}
                           # Print Label: only shown with the espoolbuddy/label_printer_m220.yaml package and
@@ -2452,7 +2452,7 @@ lvgl:
                                       if (a == 1) {
                                         bambuddy->unlink_current_tag();
                                       } else if (a == 2) {
-                                        bambuddy->clear_slot_assignment(id(modal_ams_id), id(modal_tray_slot));
+                                        bambuddy->clear_slot_assignment(id(modal_ams_id), id(modal_tray_slot), true);
                                         lv_obj_set_hidden(id(ams_modal_card), true);
                                       } else if (a == 3) {
                                         id(restart_button).press();  // reboot the console

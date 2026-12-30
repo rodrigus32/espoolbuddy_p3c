@@ -577,6 +577,10 @@ void BambuddyAPIComponent::http_task_loop() {
           unlock_state();
           if (api_clear_assignment(printer_id, ams_id, tray_slot, spool_id))
             api_get_assignments(printer_id);
+          // The user's "Clear Assignment" on an AMS 3P slot also blanks the
+          // slot's own data (queued by clear_slot_assignment only when the
+          // filament is out of the tool: the printer refuses the write otherwise).
+          if (job.s1 == "reset") api_reset_slot(printer_id, ams_id, tray_slot);
           break;
         }
         case HttpJob::ASSIGN_SPOOL: {
@@ -3512,7 +3516,7 @@ void BambuddyAPIComponent::apply_pending_load_result(const std::string &resp, ui
 // Slot assignment management (called from UI task via enqueue_job)
 // ---------------------------------------------------------------------------
 
-void BambuddyAPIComponent::clear_slot_assignment(int ams_id, int tray_slot) {
+void BambuddyAPIComponent::clear_slot_assignment(int ams_id, int tray_slot, bool reset_slot) {
   // Clear all assignment-derived fields immediately (same set that
   // apply_cached_assignments_locked resets) so the UI renders the empty
   // slot on the very next interval tick without waiting for the HTTP job.
@@ -3520,11 +3524,20 @@ void BambuddyAPIComponent::clear_slot_assignment(int ams_id, int tray_slot) {
   // The spool id is captured before clearing because Spoolman's unassign
   // endpoint is keyed by spool id, not by printer/ams/tray.
   int prev_spool_id = 0;
+  // Reset the slot's data too (AMS 3P only), but only once its filament is out
+  // of the tool: while it is in the hotend the printer refuses the write and
+  // Bambuddy still reports success.
+  bool do_reset = false;
+  bool reset_blocked = false;
   lock_state();
   for (auto &unit : display_state_.ams_units) {
     if (unit.id != ams_id) continue;
     for (auto &tray : unit.trays) {
       if (tray.slot != tray_slot) continue;
+      if (reset_slot && unit.trays.size() > 4) {
+        do_reset      = !tray.in_hotend;
+        reset_blocked = tray.in_hotend;
+      }
       prev_spool_id        = tray.spool_id;
       tray.spool_id       = 0;
       tray.label_weight_g = 0.0f;
@@ -3551,7 +3564,10 @@ void BambuddyAPIComponent::clear_slot_assignment(int ams_id, int tray_slot) {
   job.i1 = ams_id;
   job.i2 = tray_slot;
   job.i3 = prev_spool_id;
+  if (do_reset) job.s1 = "reset";
   enqueue_job(job);
+  if (reset_blocked)
+    set_status("Unassigned. Slot not reset: unload its filament first");
 }
 
 void BambuddyAPIComponent::assign_spool_to_slot(int spool_id, int ams_id,
@@ -3595,6 +3611,25 @@ bool BambuddyAPIComponent::api_clear_assignment(const std::string &printer_id,
   } else {
     ESP_LOGW(TAG, "Failed to clear assignment: printer %s AMS%d-T%d",
              printer_id.c_str(), ams_id, tray_slot);
+  }
+  return ok;
+}
+
+bool BambuddyAPIComponent::api_reset_slot(const std::string &printer_id,
+                                          int ams_id, int tray_slot) {
+  if (printer_id.empty()) return false;
+  // POST /api/v1/printers/{printer_id}/ams/{ams_id}/tray/{tray_id}/reset:
+  // Bambuddy sends ams_filament_setting with everything blank. It answers 200
+  // even when the printer refuses the write, so the result is only the send.
+  char qpath[128];
+  snprintf(qpath, sizeof(qpath), "/printers/%s/ams/%d/tray/%d/reset",
+           printer_id.c_str(), ams_id, tray_slot);
+  std::string resp;
+  bool ok = http_post_api(qpath, "{}", resp);
+  if (ok) {
+    ESP_LOGI(TAG, "Reset slot: printer %s AMS%d-T%d", printer_id.c_str(), ams_id, tray_slot);
+  } else {
+    ESP_LOGW(TAG, "Failed to reset slot: printer %s AMS%d-T%d", printer_id.c_str(), ams_id, tray_slot);
   }
   return ok;
 }
