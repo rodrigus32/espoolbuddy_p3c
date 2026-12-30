@@ -2999,6 +2999,68 @@ void BambuddyAPIComponent::api_get_ams() {
   apply_cached_assignments_locked();
   unlock_state();
 
+  // Unload detection for rack units (the P3C's AMS 3P). An unload shows as
+  // ams_status_main leaving 0 (the printer is busy: heating, retracting) and
+  // returning to 0 when finished; in_hotend of the slot drops somewhere in
+  // between, so it can't mark the end. A hand pull-back never leaves 0.
+  // While busy, remember every rack slot seen with filament in the hotend;
+  // on the busy -> idle edge, offer to unassign + reset each of those that is
+  // now out of the hotend and still holds a spool. Not during a print, where
+  // the printer is busy changing filament by itself.
+  {
+    const int ams_status_main = parse_json_int(resp, "ams_status_main", 0);
+    const std::string gstate = parse_json_string(resp, "state");
+    const bool printing = (gstate == "RUNNING" || gstate == "PAUSE");
+    if (ams_status_main != 0) {
+      if (!printing) {
+        auto remember = [this](const std::vector<AMSUnit> &list) {
+          for (const auto &u : list) {
+            if (u.is_vt || u.trays.size() <= 4) continue;
+            for (const auto &t : u.trays) {
+              if (!t.in_hotend) continue;
+              const int key = u.id * 100 + t.slot;
+              bool known = false;
+              for (int k : unload_watch_) if (k == key) known = true;
+              if (!known) unload_watch_.push_back(key);
+            }
+          }
+        };
+        remember(prev_ams_units_);
+        remember(units);
+      } else {
+        unload_watch_.clear();
+      }
+    } else if (prev_ams_status_main_ != 0 && !unload_watch_.empty()) {
+      std::vector<AMSUnit> stamped_now;
+      lock_state();
+      stamped_now = display_state_.ams_units;
+      unlock_state();
+      for (int key : unload_watch_) {
+        const int uid = key / 100, slot = key % 100;
+        bool out_of_hotend = false, holds_spool = false;
+        for (const auto &u : stamped_now) {
+          if (u.id != uid) continue;
+          for (const auto &t : u.trays) {
+            if (t.slot != slot) continue;
+            out_of_hotend = !t.in_hotend;
+            holds_spool = t.spool_id > 0;
+          }
+        }
+        if (out_of_hotend && holds_spool) {
+          ESP_LOGI(TAG, "Unload finished: AMS%d-T%d — offering unassign + reset", uid, slot);
+          lock_state();
+          display_state_.unload_prompt_ams  = uid;
+          display_state_.unload_prompt_slot = slot;
+          display_state_.unload_prompt_desc = slot_desc(uid, slot);
+          unlock_state();
+          break;  // one prompt at a time
+        }
+      }
+      unload_watch_.clear();
+    }
+    prev_ams_status_main_ = ams_status_main;
+  }
+
   // Auto-assign: compare new snapshot against previous to find newly loaded slots.
   // prev_ams_units_ is empty on the very first poll — skip that cycle so we
   // establish a clean baseline before reacting to changes.
@@ -5921,6 +5983,26 @@ void BambuddyAPIComponent::api_archive_spool(int spool_id) {
     ESP_LOGW(TAG, "api_archive_spool %d: failed", spool_id);
     set_status("Archive failed");
   }
+}
+
+void BambuddyAPIComponent::confirm_unload_prompt() {
+  int ams_id = -1, slot = -1;
+  lock_state();
+  ams_id = display_state_.unload_prompt_ams;
+  slot = display_state_.unload_prompt_slot;
+  display_state_.unload_prompt_ams = -1;
+  display_state_.unload_prompt_slot = -1;
+  unlock_state();
+  if (ams_id < 0 || slot < 0) return;
+  // The slot is out of the hotend, so clear_slot_assignment resets it as well.
+  clear_slot_assignment(ams_id, slot, true);
+}
+
+void BambuddyAPIComponent::dismiss_unload_prompt() {
+  lock_state();
+  display_state_.unload_prompt_ams = -1;
+  display_state_.unload_prompt_slot = -1;
+  unlock_state();
 }
 
 void BambuddyAPIComponent::confirm_plate_cleared() {

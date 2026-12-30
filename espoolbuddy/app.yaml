@@ -168,6 +168,10 @@ globals:
     type: int                  # awaiting_plate_clear flag is next observed false (re-arms it)
     restore_value: no
     initial_value: '0'
+  - id: unload_popup_open  # 1 while the unload-finished popup is on screen
+    type: int
+    restore_value: no
+    initial_value: '0'
   - id: wifi_sleep_mode      # WiFi during sleep: 0=PowerSave(MAX_MODEM, stays online) 1=Off(appears offline)
     type: int
     restore_value: yes
@@ -319,7 +323,7 @@ script:
           // absorb the wake touch before gestures do anything. Keep in step
           // with the blocker list in ams_page_step below.
           lv_obj_t *blockers[] = {id(ams_modal_card), id(printer_modal),
-                                  id(confirm_modal), id(keypad_modal), id(plate_clear_popup),
+                                  id(confirm_modal), id(keypad_modal), id(plate_clear_popup), id(unload_popup),
                                   id(tag_write_modal), id(location_link_modal), id(plug_list_modal),
                                   id(wake_guard), id(nfc_weight_popup),
                                   id(nfc_archive_proposal_popup), id(nfc_picker_panel)};
@@ -415,7 +419,7 @@ script:
           lv_obj_t *blockers[] = {id(quick_settings), id(ams_modal_card), id(printer_modal),
                                   id(confirm_modal), id(keypad_modal),
                                   id(location_link_modal), id(plug_list_modal),
-                                  id(plate_clear_popup), id(tag_write_modal), id(wake_guard)};
+                                  id(plate_clear_popup), id(unload_popup), id(tag_write_modal), id(wake_guard)};
           for (auto *b : blockers)
             if (!lv_obj_is_hidden(b)) return;
           lv_obj_t *btn = delta > 0 ? id(ams_pg_next) : id(ams_pg_prev);
@@ -1220,6 +1224,13 @@ script:
             lv_obj_set_hidden(id(wake_guard), true);
           }
 
+          // Wake the backlight when an unload finishes and the popup is due.
+          if (s.unload_prompt_ams >= 0 && !id(unload_popup_open)) {
+            id(display_backlight).turn_on().set_brightness(id(backlight_brightness_pct) / 100.0f).set_transition_length(0).perform();
+            lv_disp_trig_activity(NULL);
+            lv_obj_set_hidden(id(wake_guard), true);
+          }
+
           // ---- Audio cues (onboard I2S amp — see espoolbuddy_console.yaml) ----
           // Tag-scan chime, edge-detected so each scan plays once:
           // scan_chime_generation bumps on every physical scan — spool tags,
@@ -1340,6 +1351,22 @@ script:
               lv_obj_set_hidden(id(plate_clear_popup), true);
             }
             id(plate_clear_dismissed) = 0;
+          }
+
+          // ---- Unload-finished popup (AMS 3P) ----
+          // Offered when the printer finishes an unload and the slot still holds
+          // an assigned spool (see unload detection in api_get_ams). The text is
+          // filled in when it opens; both buttons close it and clear the prompt.
+          if (s.unload_prompt_ams >= 0 && !id(unload_popup_open)) {
+            id(unload_popup_open) = 1;
+            std::string msg = s.unload_prompt_desc + " unloaded. Clear its assignment and reset the slot?";
+            lv_label_set_text(id(unload_popup_text), msg.c_str());
+            lv_obj_set_hidden(id(unload_popup), false);
+            if (id(sound_enabled) && !bambuddy->chime_playing())
+              bambuddy->play_chime("success:d=8,o=6,b=180:c,e,g,c7");
+          } else if (s.unload_prompt_ams < 0 && id(unload_popup_open)) {
+            id(unload_popup_open) = 0;
+            lv_obj_set_hidden(id(unload_popup), true);
           }
 
           // ---- Tag write modal ----

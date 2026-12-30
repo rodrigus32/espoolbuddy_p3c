@@ -308,6 +308,9 @@ void BambuddyAPIComponent::assign_spool_to_slot(int spool_id, int ams_id, int tr
   set_status("Spool #" + std::to_string(spool_id) + " assigned");
 }
 
+void BambuddyAPIComponent::confirm_unload_prompt() {}
+void BambuddyAPIComponent::dismiss_unload_prompt() {}
+
 void BambuddyAPIComponent::confirm_plate_cleared() {
   display_state_.awaiting_plate_clear = false;
   set_status("Plate cleared");

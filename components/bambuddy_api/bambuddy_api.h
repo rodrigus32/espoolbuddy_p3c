@@ -477,6 +477,12 @@ struct DisplayState {
   // on (otherwise nothing waits on the confirmation). Drives the
   // almost-full-screen confirm popup.
   bool awaiting_plate_clear{false};
+  // Set when an unload at the printer has finished and the slot that was
+  // unloaded still holds an assigned spool: offers to unassign + reset it.
+  // -1 = no prompt. Cleared by confirm_unload_prompt() / dismiss_unload_prompt().
+  int unload_prompt_ams{-1};
+  int unload_prompt_slot{-1};
+  std::string unload_prompt_desc;  // e.g. "AMS-B · Slot 4"
 
 
   std::vector<AMSUnit> ams_units;
@@ -812,6 +818,10 @@ class BambuddyAPIComponent : public Component {
   // "Require plate-clear confirmation" setting, which is the popup's only
   // on/off switch.
   void confirm_plate_cleared();
+  // Unload-finished popup (AMS 3P): "Clear" unassigns the spool and resets the
+  // slot; "Not now" just closes it.
+  void confirm_unload_prompt();
+  void dismiss_unload_prompt();
   void dismiss_plate_clear_popup() { set_status("Plate clear dismissed"); }
   void dismiss_archive_proposal() {
     lock_state();
@@ -1830,6 +1840,10 @@ class BambuddyAPIComponent : public Component {
   // Previous AMS snapshot used for slot-change detection.
   // Only accessed from the HTTP task — no lock required.
   std::vector<AMSUnit> prev_ams_units_;
+  // Unload detection: previous ams_status_main, and the rack slots (ams*100+slot)
+  // seen with filament in the hotend while the printer was busy. HTTP task only.
+  int prev_ams_status_main_{0};
+  std::vector<int> unload_watch_;
 
   // Cached inventory assignments — re-merged into display_state_ after every
   // api_get_ams() poll so spool IDs survive the fresh parse overwrite.
